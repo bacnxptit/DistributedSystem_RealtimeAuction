@@ -1,0 +1,31 @@
+{
+  "name": "distributed-auction-backend",
+  "version": "1.0.0",
+  "description": "Stateless API/WebSocket nodes and Kafka/Redis Worker service for Distributed Real-Time Auction",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc && node -e \"require('fs').cpSync('src/lua', 'dist/lua', { recursive: true })\"",
+    "dev:server": "tsx watch src/server.ts",
+    "dev:worker": "tsx watch src/worker.ts",
+    "start:server": "node dist/server.js",
+    "start:worker": "node dist/worker.js"
+  },
+  "dependencies": {
+    "@socket.io/redis-adapter": "^8.3.0",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "ioredis": "^5.4.2",
+    "kafkajs": "^2.2.4",
+    "pg": "^8.13.1",
+    "socket.io": "^4.8.1",
+    "uuid": "^11.0.5"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.10.5",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3"
+  }
+}

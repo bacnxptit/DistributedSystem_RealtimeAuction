@@ -1,0 +1,46 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  background: #f4f3ef;
+  color: #1c1b19;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.serif {
+  font-family: Georgia, 'Times New Roman', serif;
+}
+
+/* Subtle yellow highlight when the price changes */
+@keyframes priceChanged {
+  0% {
+    background-color: #fff3b0;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.price-changed {
+  animation: priceChanged 1.2s ease-out;
+}
+
+@keyframes rowIn {
+  0% {
+    background-color: #fff3b0;
+  }
+  100% {
+    background-color: transparent;
+  }
+}
+
+.row-new {
+  animation: rowIn 1.5s ease-out;
+}
