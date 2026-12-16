@@ -117,11 +117,11 @@ export const BidRoom: React.FC<BidRoomProps> = ({
       setTimerMsg(
         res.ok
           ? {
-              ok: true,
-              text: isActive
-                ? `Đã cập nhật thời gian còn lại thành ${formatCountdown(sec * 1000)}.`
-                : `Đã lưu thời lượng phiên: ${formatCountdown(sec * 1000)}.`,
-            }
+            ok: true,
+            text: isActive
+              ? `Đã cập nhật thời gian còn lại thành ${formatCountdown(sec * 1000)}.`
+              : `Đã lưu thời lượng phiên: ${formatCountdown(sec * 1000)}.`,
+          }
           : { ok: false, text: res.message || 'Không thể lưu thời gian.' }
       );
       if (res.ok && isActive) setEditingActiveTimer(false);
@@ -243,15 +243,14 @@ export const BidRoom: React.FC<BidRoomProps> = ({
                 )}
               </div>
               <div
-                className={`num mt-1 font-mono text-2xl sm:text-3xl font-semibold ${
-                  isClosed
+                className={`num mt-1 font-mono text-2xl sm:text-3xl font-semibold ${isClosed
                     ? 'text-stone-400'
                     : isPending
                       ? 'text-amber-700'
                       : endingSoon
                         ? 'text-red-700'
                         : 'text-stone-900'
-                }`}
+                  }`}
               >
                 {isPending
                   ? formatCountdown(auction.durationSeconds * 1000)
@@ -369,11 +368,10 @@ export const BidRoom: React.FC<BidRoomProps> = ({
                       key={p.seconds}
                       type="button"
                       onClick={() => setDurationDraft(String(p.seconds))}
-                      className={`border px-2.5 py-1.5 text-xs ${
-                        Number(durationDraft) === p.seconds
+                      className={`border px-2.5 py-1.5 text-xs ${Number(durationDraft) === p.seconds
                           ? 'border-stone-900 bg-stone-900 text-white'
                           : 'border-stone-300 bg-white text-stone-700 hover:border-stone-900'
-                      }`}
+                        }`}
                     >
                       {p.label}
                     </button>
@@ -512,9 +510,8 @@ export const BidRoom: React.FC<BidRoomProps> = ({
                           {mine && <span className="font-normal text-stone-500"> (bạn)</span>}
                         </td>
                         <td
-                          className={`num py-1.5 px-2 text-right ${
-                            idx === 0 ? 'font-semibold text-stone-900' : 'text-stone-700'
-                          }`}
+                          className={`num py-1.5 px-2 text-right ${idx === 0 ? 'font-semibold text-stone-900' : 'text-stone-700'
+                            }`}
                         >
                           {formatPrice(bid.amount)}
                         </td>

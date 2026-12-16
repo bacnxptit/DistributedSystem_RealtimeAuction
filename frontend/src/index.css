@@ -15,7 +15,8 @@ body {
 }
 
 .serif {
-  font-family: Georgia, 'Times New Roman', serif;
+  font-family: 'Segoe UI', system-ui, -apple-system, Roboto, 'Helvetica Neue', Arial, sans-serif;
+  letter-spacing: -0.015em;
 }
 
 /* Subtle yellow highlight when the price changes */

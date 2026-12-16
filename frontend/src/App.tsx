@@ -12,6 +12,7 @@ import {
   CreateAuctionPayload,
   fetchAuctionDetail,
   fetchAuctions,
+  fetchClusterStatus,
   placeBidApi,
   startAuctionApi,
   updateAuctionDurationApi,
@@ -47,6 +48,8 @@ export default function App() {
   const [connectedNode, setConnectedNode] = useState<string | null>(null);
   const [lastApiNode, setLastApiNode] = useState<string | null>(null);
   const [isConnected, setIsConnected] = useState<boolean>(socket.connected);
+  const [activeAppNodes, setActiveAppNodes] = useState<string[]>([]);
+  const [activeWorkers, setActiveWorkers] = useState<string[]>([]);
 
   // Server clock offset = serverTime - Date.now()
   const [serverOffsetMs, setServerOffsetMs] = useState<number>(0);
@@ -140,6 +143,30 @@ export default function App() {
     void loadAuctions();
   }, [loadAuctions]);
 
+  // Poll live cluster heartbeat status (active App Nodes & Workers) every 2.5s
+  useEffect(() => {
+    let cancelled = false;
+    const poll = async () => {
+      try {
+        const res = await fetchClusterStatus();
+        if (!cancelled) {
+          setActiveAppNodes(res.appNodes);
+          setActiveWorkers(res.workers);
+        }
+      } catch {
+        // ignore transient poll errors during failover
+      }
+    };
+    void poll();
+    const timer = setInterval(() => {
+      void poll();
+    }, 2500);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+    };
+  }, []);
+
   // Socket.IO event wiring
   useEffect(() => {
     const onConnect = () => {
@@ -213,12 +240,12 @@ export default function App() {
         prev.map((a) =>
           a.id === ev.auctionId
             ? {
-                ...a,
-                currentPrice: Math.max(a.currentPrice, ev.currentPrice),
-                highestBidderId: ev.highestBidderId,
-                bidCount: Math.max(a.bidCount, ev.bidCount),
-                endTime: Math.max(a.endTime ?? 0, ev.endTime),
-              }
+              ...a,
+              currentPrice: Math.max(a.currentPrice, ev.currentPrice),
+              highestBidderId: ev.highestBidderId,
+              bidCount: Math.max(a.bidCount, ev.bidCount),
+              endTime: Math.max(a.endTime ?? 0, ev.endTime),
+            }
             : a
         )
       );
@@ -229,12 +256,12 @@ export default function App() {
         prev.map((a) =>
           a.id === ev.auctionId
             ? {
-                ...a,
-                currentPrice: Math.max(a.currentPrice, ev.currentPrice),
-                highestBidderId: ev.highestBidderId,
-                bidCount: Math.max(a.bidCount, ev.bidCount),
-                endTime: Math.max(a.endTime ?? 0, ev.endTime),
-              }
+              ...a,
+              currentPrice: Math.max(a.currentPrice, ev.currentPrice),
+              highestBidderId: ev.highestBidderId,
+              bidCount: Math.max(a.bidCount, ev.bidCount),
+              endTime: Math.max(a.endTime ?? 0, ev.endTime),
+            }
             : a
         )
       );
@@ -266,14 +293,14 @@ export default function App() {
         prev.map((a) =>
           a.id === ev.auctionId
             ? {
-                ...a,
-                status: 'CLOSED',
-                currentPrice: Math.max(a.currentPrice, ev.finalPrice),
-                winnerId: ev.winnerId,
-                highestBidderId: ev.winnerId || a.highestBidderId,
-                bidCount: Math.max(a.bidCount, ev.bidCount),
-                closedByWorker: ev.closedByWorker,
-              }
+              ...a,
+              status: 'CLOSED',
+              currentPrice: Math.max(a.currentPrice, ev.finalPrice),
+              winnerId: ev.winnerId,
+              highestBidderId: ev.winnerId || a.highestBidderId,
+              bidCount: Math.max(a.bidCount, ev.bidCount),
+              closedByWorker: ev.closedByWorker,
+            }
             : a
         )
       );
@@ -447,6 +474,8 @@ export default function App() {
         connectedNode={connectedNode}
         lastApiNode={lastApiNode}
         isConnected={isConnected}
+        activeAppNodes={activeAppNodes}
+        activeWorkers={activeWorkers}
         onOpenCreateModal={() => setIsCreateModalOpen(true)}
         onQuickCreate60s={handleQuickCreate60s}
         isCreatingQuick={isCreatingQuick}
@@ -536,7 +565,33 @@ export default function App() {
                 Theo dõi trạng thái kết nối đa node (Nginx · 3 App Nodes · 2 Workers · Redis · Kafka · PostgreSQL)
               </p>
 
-              <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-stone-200 pt-4 sm:grid-cols-4 text-sm">
+              <dl className="mt-4 grid grid-cols-2 gap-3 border-t border-stone-200 pt-4 sm:grid-cols-3 lg:grid-cols-6 text-sm">
+                <div className="border border-stone-200 bg-stone-50 px-3 py-2.5">
+                  <dt className="text-xs text-stone-500">App Nodes sống</dt>
+                  <dd className="num mt-0.5 text-lg font-bold text-green-800">
+                    {activeAppNodes.length}
+                  </dd>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {activeAppNodes.map((n) => (
+                      <span key={n} className={`font-mono text-[10px] ${nodeColor(n)}`}>
+                        {n}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+                <div className="border border-stone-200 bg-stone-50 px-3 py-2.5">
+                  <dt className="text-xs text-stone-500">Workers sống</dt>
+                  <dd className="num mt-0.5 text-lg font-bold text-stone-900">
+                    {activeWorkers.length}
+                  </dd>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    {activeWorkers.map((w) => (
+                      <span key={w} className={`font-mono text-[10px] ${nodeColor(w)}`}>
+                        {w}
+                      </span>
+                    ))}
+                  </div>
+                </div>
                 <div className="border border-stone-200 bg-stone-50 px-3 py-2.5">
                   <dt className="text-xs text-stone-500">Node WebSocket</dt>
                   <dd className={`mt-0.5 font-mono font-semibold ${nodeColor(connectedNode)}`}>

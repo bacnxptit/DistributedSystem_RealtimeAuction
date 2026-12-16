@@ -38,6 +38,7 @@ export interface BidEventPayload {
   extended: boolean;
   timestamp: number;
   handledByNode: string;
+  nodeStats?: Record<string, number>;
 }
 
 export interface AuctionClosedPayload {

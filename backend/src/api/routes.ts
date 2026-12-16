@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { Producer } from 'kafkajs';
 import { Server as SocketIOServer } from 'socket.io';
 import { config } from '../config/env';
+import { getClusterStatus } from '../config/redis';
 import {
   BidError,
   createAuction,
@@ -33,6 +34,28 @@ export function createApiRouter(
       serverTime: Date.now(),
       node: config.nodeName,
     });
+  });
+
+  // Live cluster heartbeat status (active App Nodes & Workers)
+  router.get('/cluster/status', async (_req: Request, res: Response) => {
+    try {
+      const { appNodes, workers } = await getClusterStatus();
+      res.json({
+        appNodes,
+        appNodeCount: appNodes.length,
+        workers,
+        workerCount: workers.length,
+        serverTime: Date.now(),
+        handledByNode: config.nodeName,
+      });
+    } catch (err) {
+      console.error(`[${config.nodeName}] GET /api/cluster/status error:`, err);
+      res.status(500).json({
+        error: 'INTERNAL_ERROR',
+        message: 'Không thể lấy trạng thái cụm',
+        handledByNode: config.nodeName,
+      });
+    }
   });
 
   // List all auctions merged with Redis hot state
@@ -123,6 +146,7 @@ export function createApiRouter(
       res.json({
         auction: detail.auction,
         bids: detail.bids,
+        nodeStats: detail.nodeStats,
         serverTime: Date.now(),
         handledByNode: config.nodeName,
       });

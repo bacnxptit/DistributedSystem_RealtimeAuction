@@ -27,6 +27,8 @@ interface SidebarProps {
   connectedNode: string | null;
   lastApiNode: string | null;
   isConnected: boolean;
+  activeAppNodes: string[];
+  activeWorkers: string[];
   onOpenCreateModal: () => void;
   onQuickCreate60s: () => Promise<void>;
   isCreatingQuick: boolean;
@@ -42,6 +44,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   connectedNode,
   lastApiNode,
   isConnected,
+  activeAppNodes,
+  activeWorkers,
   onOpenCreateModal,
   onQuickCreate60s,
   isCreatingQuick,
@@ -241,7 +245,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
           )}
         </div>
 
-        <div className="border-t border-stone-200 pt-2 space-y-1">
+        <div className="border-t border-stone-200 pt-2 space-y-1.5">
           <div className="flex items-center justify-between">
             <span className="flex items-center gap-1.5 text-stone-600">
               <span
@@ -265,6 +269,35 @@ export const Sidebar: React.FC<SidebarProps> = ({
               <span className={`font-mono ${nodeColor(lastApiNode)}`}>{lastApiNode}</span>
             </div>
           )}
+
+          {/* Live App Nodes & Workers Heartbeat Counter */}
+          <div className="border-t border-stone-200 pt-2 space-y-1.5">
+            <div className="flex items-center justify-between text-stone-700">
+              <span className="font-medium">App Nodes đang chạy</span>
+              <span className="num font-mono font-bold text-green-800 bg-green-100 px-1.5 py-0.5">
+                {activeAppNodes.length}
+              </span>
+            </div>
+            {activeAppNodes.length > 0 && (
+              <div className="flex flex-wrap gap-1">
+                {activeAppNodes.map((n) => (
+                  <span
+                    key={n}
+                    className={`inline-flex items-center gap-1 border border-stone-200 bg-white px-1.5 py-0.5 font-mono text-[10.5px] ${nodeColor(n)}`}
+                  >
+                    <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-600" />
+                    {n}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="flex items-center justify-between text-stone-600 pt-0.5">
+              <span>Workers đang chạy</span>
+              <span className="num font-mono font-semibold text-stone-800">
+                {activeWorkers.length}
+              </span>
+            </div>
+          </div>
         </div>
       </div>
     </aside>

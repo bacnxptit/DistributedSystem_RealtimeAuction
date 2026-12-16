@@ -3,7 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import { config } from './config/env';
 import { closePostgres, waitForPostgres } from './config/db';
-import { redis, waitForRedis } from './config/redis';
+import { redis, startNodeHeartbeat, waitForRedis } from './config/redis';
 import {
   createConnectedProducer,
   createKafkaClient,
@@ -24,6 +24,7 @@ async function bootstrap(): Promise<void> {
   const kafkaProducer = await createConnectedProducer(kafka);
 
   await hydrateActiveAuctionsToRedis();
+  const heartbeat = startNodeHeartbeat('node', config.nodeName);
 
   const app = express();
   app.use(cors());
@@ -55,6 +56,7 @@ async function bootstrap(): Promise<void> {
     console.log(`[${config.nodeName}] Received ${signal}, shutting down gracefully...`);
 
     try {
+      await heartbeat.stop();
       await new Promise<void>((resolve) => httpServer.close(() => resolve()));
       await socketCtx.close();
       await kafkaProducer.disconnect();

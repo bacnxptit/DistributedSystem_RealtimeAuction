@@ -109,3 +109,56 @@ export async function releaseLock(lockKey: string, lockValue: string): Promise<v
     console.error('[Redis] Failed to release lock:', err);
   }
 }
+
+const HEARTBEAT_TTL_SEC = 5;
+const HEARTBEAT_INTERVAL_MS = 2000;
+
+export function startNodeHeartbeat(
+  kind: 'node' | 'worker',
+  name: string
+): { stop: () => Promise<void> } {
+  const key = `cluster:${kind}:${name}`;
+
+  const beat = async () => {
+    try {
+      await redis.set(key, Date.now().toString(), 'EX', HEARTBEAT_TTL_SEC);
+    } catch {
+      // ignore transient heartbeat errors
+    }
+  };
+
+  void beat();
+  const timer = setInterval(() => {
+    void beat();
+  }, HEARTBEAT_INTERVAL_MS);
+
+  return {
+    stop: async () => {
+      clearInterval(timer);
+      try {
+        await redis.del(key);
+      } catch {
+        // ignore cleanup error
+      }
+    },
+  };
+}
+
+export async function getClusterStatus(): Promise<{
+  appNodes: string[];
+  workers: string[];
+}> {
+  const [nodeKeys, workerKeys] = await Promise.all([
+    redis.keys('cluster:node:*'),
+    redis.keys('cluster:worker:*'),
+  ]);
+
+  const appNodes = nodeKeys
+    .map((k) => k.replace(/^cluster:node:/, ''))
+    .sort();
+  const workers = workerKeys
+    .map((k) => k.replace(/^cluster:worker:/, ''))
+    .sort();
+
+  return { appNodes, workers };
+}

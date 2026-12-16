@@ -39,6 +39,7 @@ export interface BidUpdatedEvent {
   extended: boolean;
   timestamp: number;
   handledByNode: string;
+  nodeStats?: Record<string, number>;
 }
 
 export interface AuctionListUpdatedEvent {

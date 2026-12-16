@@ -413,14 +413,25 @@ export async function listAuctions(): Promise<AuctionDTO[]> {
   });
 }
 
+const nodeStatsKey = (auctionId: string): string => `auction:${auctionId}:node_stats`;
+
+async function getNodeStats(auctionId: string): Promise<Record<string, number>> {
+  const raw = await redis.hgetall(nodeStatsKey(auctionId));
+  const stats: Record<string, number> = {};
+  for (const [k, v] of Object.entries(raw)) {
+    stats[k] = Number(v) || 0;
+  }
+  return stats;
+}
+
 export async function getAuctionDetail(
   auctionId: string
-): Promise<{ auction: AuctionDTO; bids: BidDTO[] } | null> {
+): Promise<{ auction: AuctionDTO; bids: BidDTO[]; nodeStats: Record<string, number> } | null> {
   if (!uuidValidate(auctionId)) {
     return null;
   }
 
-  const [auctionRes, redisHash, bidsRes] = await Promise.all([
+  const [auctionRes, redisHash, bidsRes, redisNodeStats] = await Promise.all([
     pool.query<AuctionRow>(`SELECT * FROM auctions WHERE id = $1`, [auctionId]),
     redis.hgetall(auctionKey(auctionId)),
     pool.query<BidRow>(
@@ -431,10 +442,26 @@ export async function getAuctionDetail(
        LIMIT 50`,
       [auctionId]
     ),
+    getNodeStats(auctionId),
   ]);
 
   if (auctionRes.rows.length === 0) {
     return null;
+  }
+
+  let nodeStats = redisNodeStats;
+  if (Object.keys(nodeStats).length === 0 && bidsRes.rows.length > 0) {
+    const dbStats = await pool.query<{ handled_by_node: string; cnt: string }>(
+      `SELECT handled_by_node, COUNT(*)::text AS cnt
+       FROM bids
+       WHERE auction_id = $1
+       GROUP BY handled_by_node`,
+      [auctionId]
+    );
+    nodeStats = {};
+    for (const r of dbStats.rows) {
+      nodeStats[r.handled_by_node] = Number(r.cnt) || 0;
+    }
   }
 
   const auction = mapRowWithRedis(auctionRes.rows[0], redisHash);
@@ -447,7 +474,7 @@ export async function getAuctionDetail(
     createdAt: new Date(b.created_at).getTime(),
   }));
 
-  return { auction, bids };
+  return { auction, bids, nodeStats };
 }
 
 export interface PlaceBidInput {
@@ -477,6 +504,9 @@ export async function placeBid(
   if (!Number.isFinite(amount) || amount <= 0) {
     throw new BidError('INVALID_AMOUNT', 'Số tiền đặt giá không hợp lệ', 400);
   }
+
+  // Count every incoming bid request handled by this App Node for this room
+  await redis.hincrby(nodeStatsKey(auctionId), config.nodeName, 1);
 
   const now = Date.now();
   const luaResult = await evalPlaceBid(auctionId, userId, amount, now);
@@ -530,6 +560,8 @@ export async function placeBid(
     }
   }
 
+  const nodeStats = await getNodeStats(auctionId);
+
   const payload: BidEventPayload = {
     bidId,
     auctionId,
@@ -543,6 +575,7 @@ export async function placeBid(
     extended: luaResult[6] === '1',
     timestamp: now,
     handledByNode: config.nodeName,
+    nodeStats,
   };
 
   // Fan-out in real time across all app nodes via @socket.io/redis-adapter

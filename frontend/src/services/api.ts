@@ -16,6 +16,7 @@ export interface AuctionsResponse {
 export interface AuctionDetailResponse {
   auction: Auction;
   bids: Bid[];
+  nodeStats?: Record<string, number>;
   serverTime: number;
   handledByNode: string;
 }
@@ -40,6 +41,20 @@ export interface PlaceBidResponse {
   bid: BidUpdatedEvent;
   serverTime: number;
   handledByNode: string;
+}
+
+export interface ClusterStatusResponse {
+  appNodes: string[];
+  appNodeCount: number;
+  workers: string[];
+  workerCount: number;
+  serverTime: number;
+  handledByNode: string;
+}
+
+export async function fetchClusterStatus(): Promise<ClusterStatusResponse> {
+  const { data } = await apiClient.get<ClusterStatusResponse>('/cluster/status');
+  return data;
 }
 
 export async function fetchAuctions(): Promise<AuctionsResponse> {

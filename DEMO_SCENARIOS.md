@@ -1,107 +1,142 @@
-# Kịch Bản Demo Hệ Thống Đấu Giá Biển Số Ô Tô Phân Tán
+# Kịch Bản Demo Chi Tiết — Hệ Thống Đấu Giá Biển Số Ô Tô Phân Tán
 
-Tài liệu này gồm **3 kịch bản demo trọng tâm** (tổng thời gian ~6 phút) nhằm chứng minh trực tiếp câu hỏi: **"Hệ thống phân tán ở đâu? Phân tán chỗ nào?"**
-
----
-
-## Chuẩn bị trước khi trình bày
-
-1. Kiểm tra toàn bộ **10 container** đều đang chạy ổn định:
-   ```powershell
-   docker compose ps
-   ```
-2. Mở sẵn **2 tab trình duyệt** (đặt song song 2 bên màn hình) cùng truy cập: **http://localhost**
+Tài liệu hướng dẫn từng bước thao tác thực tế (tổng thời gian **~7–8 phút**) để chứng minh trực quan câu hỏi trọng tâm: **"Hệ thống phân tán ở đâu? Phân tán chỗ nào?"**
 
 ---
 
-## Kịch bản 1: Phân tán tầng ứng dụng & Chịu lỗi App Node
+## Phần 0: Chuẩn bị trước khi trình bày (1 phút)
 
-### Phân tán ở đâu?
-- Backend không chạy 1 server đơn lẻ mà chạy **3 App Node độc lập** (`app-node-1`, `app-node-2`, `app-node-3`) hoàn toàn **stateless** (không lưu trạng thái giá trong RAM).
-- **Nginx (`least_conn`)** cân bằng tải HTTP & WebSocket qua 3 node.
-- **Redis Pub/Sub (`@socket.io/redis-adapter`)** đồng bộ sự kiện thời gian thực giữa các node với độ trễ < 200ms.
+### 1. Kiểm tra toàn bộ cụm Docker đang chạy
+Mở PowerShell tại thư mục dự án và chạy:
+```powershell
+docker compose ps
+```
+> **Chỉ cho giảng viên thấy:** Cụm gồm **12 container** đang chạy độc lập trên mạng nội bộ `auction-net`:
+> - `auction-nginx` (Load Balancer cổng 80)
+> - `app-node-1`, `app-node-2`, `app-node-3` (3 server backend stateless)
+> - `worker-1`, `worker-2` (2 worker xử lý nền song song)
+> - `auction-redis` + `auction-redis-ui` (Redis 7 & giao diện RedisInsight)
+> - `auction-kafka` + `auction-kafka-ui` (Kafka KRaft 3 partitions & giao diện Kafka UI)
+> - `auction-postgres` (PostgreSQL 16) + `auction-frontend` (React UI)
 
-### Các bước thực hiện (~2 phút)
-1. Ở **Tab 1** và **Tab 2**, mở cùng một phòng biển số (ví dụ `30K-888.88`), chỉnh thời gian trong phòng thành **`60 giây`** rồi bấm **Bắt đầu đấu giá ngay**.
-2. Chỉ vào mục **WebSocket** ở góc dưới bên trái thanh taskbar của 2 tab: Tab 1 kết nối tới `app-node-1`, Tab 2 kết nối tới `app-node-2` (hoặc `app-node-3`).
-3. Đổi tên tài khoản ở 2 tab (ví dụ `nguoi-mua-A` và `nguoi-mua-B`) rồi đặt giá qua lại giữa 2 tab.
-4. Giả lập sập đột ngột 1 App Node đang phục vụ:
-   ```powershell
-   docker stop app-node-1
-   ```
-5. Quan sát trên giao diện, tiếp tục bấm đặt giá khi `app-node-1` đang tắt, sau đó bật lại:
+### 2. Mở sẵn 4 tab trình duyệt
+- **Tab 1 & Tab 2** (đặt song song 2 nửa màn hình): **http://localhost**
+- **Tab 3 (RedisInsight):** **http://localhost:5540** (chọn sẵn kết nối `Auction Redis` → mục **Browser**)
+- **Tab 4 (Kafka UI):** **http://localhost:8080** (chọn `auction-kafka` → **Topics → `bid-events`**)
+
+---
+
+## Kịch bản 1: Phân tán tầng ứng dụng, Đồng bộ đa Node & Chịu lỗi App Node (~2.5 phút)
+
+### 1.1. Phân tán ở đâu?
+- Thay vì 1 server duy nhất, tầng ứng dụng chạy **3 App Node độc lập** (`app-node-1`, `app-node-2`, `app-node-3`), hoàn toàn **stateless** (không lưu giá trong RAM của Node.js).
+- **Nginx (`least_conn`)** chia tải HTTP và WebSocket sang 3 node.
+- **`@socket.io/redis-adapter`** đồng bộ sự kiện thời gian thực qua Redis Pub/Sub giữa 3 node với độ trễ < 200ms.
+
+### 1.2. Các bước thao tác chi tiết
+1. **Đổi tên tài khoản ở 2 tab:**
+   - Ở chân thanh taskbar bên trái của **Tab 1**, bấm **đổi tên** → nhập `nguoi-mua-A` → **lưu**.
+   - Ở chân thanh taskbar bên trái của **Tab 2**, bấm **đổi tên** → nhập `nguoi-mua-B` → **lưu**.
+2. **Chỉ vào tên Node WebSocket ở chân taskbar 2 tab:**
+   - Tab 1 hiển thị ví dụ `WebSocket: app-node-1`, Tab 2 hiển thị `WebSocket: app-node-2` (hoặc `app-node-3`). *(Nếu 2 tab vô tình cùng 1 node, bấm F5 ở Tab 2 để Nginx chia sang node khác).*
+3. **Mở cùng một phòng biển số & bắt đầu đấu giá:**
+   - Cả 2 tab cùng vào **Kho biển số ô tô**, bấm **Mở phòng** biển số `30K-888.88` (đang ở trạng thái **Chờ bắt đầu**).
+   - Ở Tab 1, chỉnh thời gian thành **`60 giây`** → bấm **Bắt đầu đấu giá ngay**.
+   - **Quan sát:** Cả 2 tab lập tức cùng chuyển sang trạng thái **Đang đấu giá** và đồng hồ chạy đồng bộ.
+4. **Đặt giá qua lại giữa 2 node:**
+   - Từ **Tab 1** (`nguoi-mua-A`), bấm đặt nhanh **`+5.000.000 ₫`**, sau đó bấm tiếp **`+5.000.000 ₫`** một lần nữa (1 người có thể tự nâng giá nhiều lần).
+   - Từ **Tab 2** (`nguoi-mua-B`), bấm đặt nhanh **`+10.000.000 ₫`**.
+   - **Quan sát:** Giá nhảy tức thì ở cả 2 tab; cột **Node** trong bảng **Lịch sử đặt giá** hiển thị xen kẽ `[app-node-1]`, `[app-node-2]`, `[app-node-3]`.
+5. **Giả lập sập đột ngột 1 App Node (Failover):**
+   - Xem tên node mà **Tab 1** đang giữ kết nối WebSocket (giả sử là `app-node-1`), chạy lệnh tắt đột ngột:
+     ```powershell
+     docker stop app-node-1
+     ```
+   - **Quan sát trong 2–3 giây:**
+     - Ở góc dưới bên trái Tab 1, dòng `WebSocket` chuyển từ đỏ (`mất kết nối`) sang xanh và tự nối sang **`app-node-2`** hoặc **`app-node-3`**.
+     - Khung **Nhật ký hệ thống** bên dưới ghi rõ: `Chuyển kết nối từ app-node-1 sang app-node-2`.
+   - Tiếp tục bấm đặt giá ngay trên Tab 1 lúc `app-node-1` đang tắt → **đặt giá vẫn thành công bình thường, không mất dữ liệu phiên**.
+6. **Khởi động lại node sau khi chứng minh xong:**
    ```powershell
    docker start app-node-1
    ```
 
-### Bằng chứng cần chỉ ra
-- Tab 1 và Tab 2 nối tới **2 server khác nhau** nhưng giá và trạng thái phòng cập nhật tức thì như nhau.
-- Cột **Node** trong bảng **Lịch sử đặt giá** hiển thị xen kẽ `[app-node-1]`, `[app-node-2]`, `[app-node-3]`.
-- Khi `app-node-1` bị tắt, mục **WebSocket** và **Nhật ký hệ thống** tự động chuyển sang `app-node-2`/`app-node-3`, đặt giá tiếp bình thường và **không mất dữ liệu phiên**.
+### 1.3. Lời dẫn gợi ý khi thuyết trình
+> *"Ở kịch bản 1, Tab 1 và Tab 2 đang kết nối vào 2 server độc lập là `app-node-1` và `app-node-2`, nhưng khi Tab 1 đặt giá thì Tab 2 nhận ngay lập tức nhờ Redis Adapter. Khi em tắt đột ngột `app-node-1`, Nginx tự đẩy request sang node sống và trình duyệt tự nối lại sang `app-node-2` mà không mất bất kỳ lịch sử nào, chứng minh tầng ứng dụng hoàn toàn stateless và có khả năng chịu lỗi."*
 
 ---
 
-## Kịch bản 2: Phân tán xử lý đồng thời cao & Ghi dữ liệu bất đồng bộ
+## Kịch bản 2: Phân tán xử lý đồng thời cao, Kafka Partitioning & Nhất quán 100% (~2.5 phút)
 
-### Phân tán ở đâu?
-Khi hàng trăm người dùng bắn request đồng thời vào **cùng 1 biển số qua cả 3 App Node tại cùng 1 mili-giây**, hệ thống tách thành 2 tầng:
-1. **Tầng xử lý nóng (Redis Lua Script — `place_bid.lua`):** Thực thi kiểm tra và cập nhật giá nguyên tử cho cả 3 App Node, loại bỏ hoàn toàn **Race Condition** (không bao giờ ghi đè giá thấp lên giá cao).
-2. **Tầng lưu trữ bất đồng bộ (Apache Kafka 3 partitions + 2 Workers):** App Node đẩy sự kiện vào topic `bid-events` phân vùng theo key `auctionId` (đảm bảo thứ tự sự kiện); `worker-1` và `worker-2` cùng Consumer Group `auction-persisters` chia partition đọc song song và ghi PostgreSQL có kiểm soát trùng lặp (**Idempotency** bằng `ON CONFLICT (id) DO NOTHING`).
+### 2.1. Phân tán ở đâu?
+Khi hàng trăm người dùng bấm đặt giá vào **cùng 1 biển số tại cùng 1 mili-giây** qua cả **3 App Node**, hệ thống tách thành 2 tầng:
+1. **Tầng nóng (Redis 7 + `place_bid.lua`):** Kiểm tra và cập nhật giá nguyên tử trên RAM cho cả 3 App Node → triệt tiêu hoàn toàn **Race Condition** (không bao giờ ghi đè giá thấp lên giá cao).
+2. **Tầng lưu trữ bất đồng bộ (Kafka 3 partitions + 2 Workers → PostgreSQL 16):** App Node đẩy sự kiện vào topic `bid-events` với `key = auctionId` (giữ đúng thứ tự FIFO); `worker-1` và `worker-2` chia partition đọc song song và ghi PostgreSQL bằng `ON CONFLICT (id) DO NOTHING` (đảm bảo **Idempotency**).
 
-### Các bước thực hiện (~2 phút)
-1. Chạy stress test **100 bot gửi 500 lượt đặt giá song song trong 5 giây**:
+### 2.2. Các bước thao tác chi tiết
+1. **Bước A — Xem trực tiếp 50 bot tranh giá trên giao diện web (15 giây):**
+   - Trên Tab 1, bấm **Mở nhanh biển 60 giây** ở thanh taskbar bên trái → bấm **Bắt đầu đấu giá ngay**.
+   - Chạy lệnh PowerShell sau để thả 50 bot (200 lượt đặt giá trong 15 giây) vào đúng phòng đang mở:
+     ```powershell
+     $id = (Invoke-RestMethod http://localhost/api/auctions).auctions | Where-Object { $_.status -eq 'ACTIVE' } | Select-Object -First 1 -ExpandProperty id
+     $env:AUCTION_ID=$id; $env:USERS="50"; $env:TOTAL_BIDS="300"; $env:DURATION_MS="30000"; node loadtest/stress_test.js
+     ```
+   - **Quan sát trên web:** Giá VND nhấp nháy nhảy liên tục, người dẫn đầu đổi liên tục, cột **Lịch sử đặt giá** đổ về hàng loạt lượt có nhãn màu `[app-node-1]`, `[app-node-2]`, `[app-node-3]`.
+2. **Bước B — Chạy Full Stress Test chuẩn (100 bot / 500 lượt / 5 giây):**
    ```powershell
    $env:AUCTION_ID=""; $env:USERS="100"; $env:TOTAL_BIDS="500"; $env:DURATION_MS="5000"; node loadtest/stress_test.js
    ```
-2. *(Tùy chọn — xem trực tiếp bot tranh giá trên web trong 15 giây):* Mở 1 phòng đang `ACTIVE` rồi chạy:
-   ```powershell
-   $id = (Invoke-RestMethod http://localhost/api/auctions).auctions | Where-Object { $_.status -eq 'ACTIVE' } | Select-Object -First 1 -ExpandProperty id
-   $env:AUCTION_ID=$id; $env:USERS="50"; $env:TOTAL_BIDS="200"; $env:DURATION_MS="15000"; node loadtest/stress_test.js
-   ```
-3. Xem log 2 worker ghi dữ liệu từ Kafka:
-   ```powershell
-   docker compose logs --tail=12 worker-1 worker-2
-   ```
+   - **Chỉ thẳng 4 dòng kết quả quan trọng trên Terminal:**
+     - `Node Distribution`: 500 request chia đều qua cả 3 node (`app-node-1`, `app-node-2`, `app-node-3`).
+     - `Latency`: `p50` chỉ khoảng vài chục ms, `Network Errors: 0`.
+     - `Monotonicity Check: PASS`: Giá tăng đơn điệu tuyệt đối, **0 lần ghi đè giá thấp lên giá cao**.
+     - `100% Consistency: PASS`: `Redis bidCount` khớp **100%** với `PostgreSQL bids rows` và `Redis currentPrice` khớp `PostgreSQL MAX(bid)`.
+3. **Bước C — Mở trực quan trên RedisInsight & Kafka UI:**
+   - Sang **Tab 3 (RedisInsight — `http://localhost:5540`)** → bấm Refresh → mở 1 key `auction:<id>` để chỉ các trường `currentPrice`, `highestBidderId`, `bidCount`, `version` lưu trong RAM.
+   - Sang **Tab 4 (Kafka UI — `http://localhost:8080`)** → **Topics → `bid-events` → Messages** để chỉ rõ toàn bộ lượt đặt giá của cùng 1 `auctionId` đều nằm trên **cùng 1 Partition** theo đúng thứ tự, và mục **Consumers → `auction-persisters`** có `Lag = 0`.
 
-### Bằng chứng cần chỉ ra
-- `Node Distribution`: 500 request được phân bổ đều qua cả 3 node (`app-node-1`, `app-node-2`, `app-node-3`).
-- `Monotonicity Check: PASS`: Giá tăng đơn điệu tuyệt đối, **0 lỗi ghi đè giá thấp lên giá cao**.
-- `100% Consistency: PASS`: Số lượt đặt giá hợp lệ trong **Redis (`bidCount`) khớp 100% với PostgreSQL (`COUNT(*) FROM bids`)**.
-- Trong log worker, toàn bộ lượt đặt giá của cùng 1 `auctionId` đi vào cùng 1 Kafka `partition` theo đúng thứ tự.
+### 2.3. Lời dẫn gợi ý khi thuyết trình
+> *"Khi 100 bot bắn 500 request vào cùng một biển số trong 5 giây, tải được Nginx chia đều cho cả 3 App Node. Nhờ Redis Lua Script chạy nguyên tử, không hề có lỗi ghi đè giá thấp lên giá cao. App Node không chờ ghi đĩa mà đẩy ngay sự kiện vào Kafka phân vùng theo `auctionId`, sau đó `worker-1` và `worker-2` ghi bất đồng bộ xuống PostgreSQL và kết quả đối chiếu giữa Redis với PostgreSQL khớp 100%."*
 
 ---
 
-## Kịch bản 3: Phân tán tác vụ chốt phiên & Khóa phân tán chống chốt trùng
+## Kịch bản 3: Phân tán tác vụ chốt phiên & Chịu lỗi Worker bằng Distributed Lock (~2 phút)
 
-### Phân tán ở đâu?
-- Tác vụ quét phiên hết giờ không chạy trên 1 tiến trình duy nhất (tránh **Single Point of Failure**) mà chạy song song trên **2 Worker độc lập** (`worker-1`, `worker-2`).
-- Để 2 worker không chốt trùng cùng 1 biển số, hệ thống sử dụng **Redis Distributed Lock** (`SET lock:close:<auctionId> <token> NX PX 10000`) kết hợp `close_auction.lua`.
-- Worker giành được khóa sẽ chốt phiên, cập nhật PostgreSQL và phát sự kiện `auction_closed` qua **Redis Pub/Sub** tới cả 3 App Node để thông báo cho mọi trình duyệt.
+### 3.1. Phân tán ở đâu?
+- Tác vụ quét phiên hết giờ chạy song song trên **2 Worker độc lập** (`worker-1` và `worker-2`) để tránh **Single Point of Failure**.
+- Để 2 Worker không chốt trùng cùng 1 biển số, hệ thống dùng **Redis Distributed Lock**: `SET lock:close:<auctionId> <token> NX PX 10000` kết hợp `close_auction.lua`.
+- Worker giành được khóa sẽ đổi trạng thái sang `CLOSED`, lưu người trúng vào PostgreSQL và phát sự kiện `auction_closed` qua Redis Pub/Sub tới cả 3 App Node (`io.local.emit` để mỗi client nhận đúng 1 lần).
 
-### Các bước thực hiện (~1.5 phút)
-1. Giả lập sập `worker-1` trước thời điểm kết thúc phiên:
+### 3.2. Các bước thao tác chi tiết
+1. **Giả lập sập `worker-1` trước thời điểm kết thúc phiên:**
    ```powershell
    docker stop worker-1
    ```
-2. Trên giao diện web, bấm **Mở nhanh biển 60 giây** ở thanh taskbar bên trái → trong phòng chỉnh thời gian xuống **`15 giây`** → bấm **Bắt đầu đấu giá ngay**.
-3. Đặt 1–2 lượt giá và chờ đồng hồ chạy thẳng từ `10s` về `00:00`.
-4. Kiểm tra log `worker-2` rồi bật lại `worker-1`:
+   - *(Tùy chọn)* Mở **Tab 4 (Kafka UI → Consumers → `auction-persisters`)** để chỉ thấy Consumer Group đã tự động rebalance toàn bộ 3 partition sang `worker-2`.
+2. **Tạo và chạy một phòng đấu giá ngắn 15 giây trên web:**
+   - Trên **Tab 1**, bấm **Mở nhanh biển 60 giây** ở thanh taskbar bên trái.
+   - Trong phòng vừa mở, bấm nút chọn nhanh **`15 giây`** → bấm **Bắt đầu đấu giá ngay**.
+   - Đặt 1–2 lượt giá (kể cả khi đồng hồ còn dưới 10 giây — chỉ rõ đồng hồ chạy thẳng về `00:00` không tự gia hạn).
+3. **Chờ đồng hồ về `00:00` và quan sát kết quả:**
+   - Ngay khi hết giờ, giao diện tự động hiện khung **Phiên đã kết thúc**, tên người trúng đấu giá, giá trúng bằng VND và dòng **`chốt bởi worker-2`**.
+4. **Mở log `worker-2` xác nhận và bật lại `worker-1`:**
    ```powershell
-   docker compose logs --tail=6 worker-2
+   docker compose logs --tail=8 worker-2
    docker start worker-1
    ```
+   - **Chỉ vào dòng log:** `[worker-2] Closed auction ... | winner=... | finalPrice=... | bids=...`
 
-### Bằng chứng cần chỉ ra
-- Dù `worker-1` đã bị tắt, `worker-2` vẫn tự động giành khóa phân tán và chốt phiên chính xác khi đồng hồ về `00:00`.
-- Trên giao diện hiện rõ khung **Phiên đã kết thúc**, tên người trúng, giá chốt cuối và dòng **`chốt bởi worker-2`**.
-- Log hiển thị `[worker-2] Closed auction ... | winner=... | finalPrice=...`.
+### 3.3. Lời dẫn gợi ý khi thuyết trình
+> *"Ở kịch bản cuối, em tắt đột ngột `worker-1` trước khi phiên kết thúc. Nhờ cơ chế Distributed Lock trên Redis và Kafka Consumer Group, `worker-2` tự động tiếp quản cả việc ghi lịch sử đặt giá lẫn chốt phiên đúng thời điểm 00:00 mà không bị gián đoạn hay chốt trùng. Kết quả chốt phiên được `worker-2` lưu vào PostgreSQL và phát sóng qua Redis Pub/Sub tới tất cả App Node."*
 
 ---
 
-## Tóm tắt nhanh khi vấn đáp
+## Phụ lục: 5 câu hỏi vấn đáp thường gặp & Gợi ý trả lời nhanh
 
-> **Hệ thống phân tán trên 4 lớp:**
-> 1. **3 App Node stateless** cân bằng tải qua Nginx (`least_conn`) và đồng bộ WebSocket đa node qua `@socket.io/redis-adapter`.
-> 2. **Redis Lua Script & Distributed Lock** điều phối đồng thời nguyên tử và chống chốt phiên trùng giữa nhiều node.
-> 3. **Apache Kafka (KRaft, 3 partitions)** phân vùng sự kiện theo `auctionId` đảm bảo thứ tự và tách biệt luồng ghi nặng.
-> 4. **2 Worker chạy song song** vừa tiêu thụ Kafka ghi PostgreSQL đảm bảo idempotency, vừa tự động tiếp quản chốt phiên khi một worker gặp sự cố.
+| Câu hỏi của giảng viên | Trả lời ngắn gọn, trúng ý |
+|---|---|
+| **1. Tại sao cần phân tán cho bài toán này?** | Đấu giá biển số đẹp có *Hotspot Traffic* (hàng trăm người cùng ghi 1 bản ghi giá trong 1ms). 1 server đơn sẽ nghẽn khóa DB, dễ Race Condition và là điểm lỗi đơn (SPOF). |
+| **2. Tại sao cần cả Redis lẫn Kafka?** | **Redis** đảm bảo tốc độ RAM, tính nguyên tử (Lua), khóa phân tán và đồng bộ WebSocket tức thì; **Kafka** lưu hàng đợi bền vững trên đĩa theo thứ tự để không mất lịch sử giao dịch khi worker sập hay DB chậm. |
+| **3. Làm sao chống ghi trùng vào PostgreSQL khi Kafka giao tin At-least-once?** | Mỗi lượt đặt giá có `bidId` (UUID) làm khóa chính, Worker ghi bằng `INSERT INTO bids ... ON CONFLICT (id) DO NOTHING` và chỉ `commitOffsets` sau khi transaction PostgreSQL đã `COMMIT`. |
+| **4. Nếu Worker giữ khóa `lock:close:<id>` bị treo/sập giữa chừng thì sao?** | Khóa có `TTL = 10s` (`PX 10000`) nên tự giải phóng để Worker khác tiếp quản; khi xong Worker xóa khóa bằng Lua script kiểm tra đúng token của mình để không xóa nhầm khóa của Worker khác. |
+| **5. Làm sao tránh gửi trùng sự kiện `auction_closed` khi 3 App Node cùng nghe Redis Pub/Sub?** | Khi nhận `auction:closed` từ Worker, mỗi App Node dùng `io.local.emit()` (chỉ gửi cho socket gắn trực tiếp trên node đó) thay vì `io.emit()` qua Redis Adapter. |

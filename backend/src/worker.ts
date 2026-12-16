@@ -1,6 +1,6 @@
 import { config } from './config/env';
 import { closePostgres, waitForPostgres } from './config/db';
-import { redis, waitForRedis } from './config/redis';
+import { redis, startNodeHeartbeat, waitForRedis } from './config/redis';
 import { createKafkaClient, ensureKafkaTopic } from './config/kafka';
 import { hydrateActiveAuctionsToRedis } from './services/auctionService';
 import { startBidConsumer } from './worker/bidConsumer';
@@ -19,6 +19,7 @@ async function bootstrap(): Promise<void> {
 
   const consumerHandle = await startBidConsumer(kafka);
   const closerHandle = startAuctionCloser();
+  const heartbeat = startNodeHeartbeat('worker', config.workerName);
 
   let shuttingDown = false;
   const shutdown = async (signal: string) => {
@@ -29,6 +30,7 @@ async function bootstrap(): Promise<void> {
     );
 
     try {
+      await heartbeat.stop();
       closerHandle.stop();
       await consumerHandle.stop();
       await redis.quit();
